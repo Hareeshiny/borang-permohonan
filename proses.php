@@ -1,109 +1,133 @@
+
 <?php
-// proses.php - logik borang permohonan cuti (disertakan oleh index.php)
+
 session_start();
 
-$jenisList   = ['Cuti Sakit', 'Cuti Kecemasan', 'Cuti Tahunan', 'Cuti Lain-lain'];
-$programList = [
-    'Diploma Teknologi Maklumat (Keselamatan Siber)',
-    'Diploma Teknologi Maklumat (Rangkaian)',
-    'Diploma Kejuruteraan Elektrik',
-    'Diploma Kejuruteraan Mekanikal',
-    'Diploma Perakaunan',
+// DATABASE CONNECTION
+$conn = new mysqli("localhost", "root", "", "politeknik_cuti");
+
+if ($conn->connect_error) {
+    die("Connection failed: " . $conn->connect_error);
+}
+
+// CHECK FORM SUBMISSION
+if ($_SERVER["REQUEST_METHOD"] != "POST") {
+    header("Location: index.php");
+    exit();
+}
+
+// GET FORM DATA
+$data = [
+    'nama' => trim($_POST['nama'] ?? ''),
+    'no_matrik' => trim($_POST['no_matrik'] ?? ''),
+    'jabatan' => trim($_POST['jabatan'] ?? ''),
+    'tarikh_mula' => $_POST['tarikh_mula'] ?? '',
+    'tarikh_akhir' => $_POST['tarikh_akhir'] ?? '',
+    'sebab' => trim($_POST['sebab'] ?? '')
 ];
 
-$old = ['nama'=>'','nokp'=>'','matrik'=>'','telefon'=>'','program'=>'','jenis'=>'','mula'=>'','tamat'=>'','sebab'=>''];
+// VALIDATION
 $errors = [];
-$mesej  = $_SESSION['flash'] ?? '';
-unset($_SESSION['flash']);
-$ralat_db = '';
-$paparan  = $_GET['lihat'] ?? '';
 
-function e($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
-
-function sambungDB() {
-    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-    $db = new mysqli('localhost', 'root', '');
-    $db->query("CREATE DATABASE IF NOT EXISTS permohonan_db");
-    $db->select_db('permohonan_db');
-    $db->query("CREATE TABLE IF NOT EXISTS cuti (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        nama VARCHAR(100), nokp VARCHAR(12), matrik VARCHAR(30),
-        telefon VARCHAR(15), program VARCHAR(100), jenis VARCHAR(30),
-        mula DATE, tamat DATE, hari INT, sebab TEXT,
-        masa DATETIME DEFAULT CURRENT_TIMESTAMP
-    )");
-    return $db;
+if ($data['nama'] == '') {
+    $errors['nama'] = "Please fill in Nama Pelajar.";
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    foreach ($old as $k => $_) {
-        $old[$k] = trim($_POST[$k] ?? '');
-    }
-    $kaedah = $_POST['kaedah'] ?? '';
-
-    // Validasi
-    if ($old['nama'] === '') $errors['nama'] = 'Nama penuh wajib diisi.';
-    if (!preg_match('/^\d{12}$/', $old['nokp'])) $errors['nokp'] = 'No. KP mesti 12 digit tanpa tanda "-".';
-    if ($old['matrik'] === '') $errors['matrik'] = 'No. matrik wajib diisi.';
-    if (!preg_match('/^01\d{8,9}$/', $old['telefon'])) $errors['telefon'] = 'No. telefon tidak sah (contoh: 0123456789).';
-    if (!in_array($old['program'], $programList, true)) $errors['program'] = 'Sila pilih program.';
-    if (!in_array($old['jenis'], $jenisList, true)) $errors['jenis'] = 'Sila pilih jenis cuti.';
-
-    $hari = 0;
-    $d1 = DateTime::createFromFormat('Y-m-d', $old['mula']);
-    $d2 = DateTime::createFromFormat('Y-m-d', $old['tamat']);
-    if (!$d1) $errors['mula'] = 'Tarikh mula wajib diisi.';
-    if (!$d2) $errors['tamat'] = 'Tarikh tamat wajib diisi.';
-    if ($d1 && $d2) {
-        if ($d2 < $d1) {
-            $errors['tamat'] = 'Tarikh tamat tidak boleh sebelum tarikh mula.';
-        } else {
-            $hari = $d1->diff($d2)->days + 1;
-        }
-    }
-    if (strlen($old['sebab']) < 10) $errors['sebab'] = 'Sebab cuti wajib diisi (sekurang-kurangnya 10 aksara).';
-    if (!in_array($kaedah, ['session', 'cookies', 'mysql'], true)) $errors['kaedah'] = 'Kaedah simpan tidak sah.';
-
-    if (!$errors) {
-        $rekod = $old;
-        $rekod['hari'] = $hari;
-        $rekod['masa'] = date('Y-m-d H:i:s');
-
-        try {
-            if ($kaedah === 'session') {
-                $_SESSION['cuti'][] = $rekod;
-            } elseif ($kaedah === 'cookies') {
-                $senarai = json_decode($_COOKIE['cuti'] ?? '[]', true) ?: [];
-                $senarai[] = $rekod;
-                $senarai = array_slice($senarai, -3); // cookie ada had saiz
-                setcookie('cuti', json_encode($senarai), time() + 60, '/'); // hilang selepas 60 saat
-            } else {
-                $db = sambungDB();
-                $st = $db->prepare("INSERT INTO cuti (nama,nokp,matrik,telefon,program,jenis,mula,tamat,hari,sebab) VALUES (?,?,?,?,?,?,?,?,?,?)");
-                $st->bind_param('ssssssssis', $rekod['nama'], $rekod['nokp'], $rekod['matrik'], $rekod['telefon'],
-                    $rekod['program'], $rekod['jenis'], $rekod['mula'], $rekod['tamat'], $rekod['hari'], $rekod['sebab']);
-                $st->execute();
-            }
-            $_SESSION['flash'] = 'Permohonan berjaya disimpan menggunakan ' . strtoupper($kaedah) . '.';
-            header('Location: index.php?lihat=' . $kaedah);
-            exit;
-        } catch (Throwable $ex) {
-            $ralat_db = 'Gagal menyimpan: ' . $ex->getMessage();
-        }
-    }
+if ($data['no_matrik'] == '') {
+    $errors['no_matrik'] = "Please fill in No. Matrik.";
 }
 
-// Ambil data untuk dipaparkan
-$data = [];
-try {
-    if ($paparan === 'session') {
-        $data = $_SESSION['cuti'] ?? [];
-    } elseif ($paparan === 'cookies') {
-        $data = json_decode($_COOKIE['cuti'] ?? '[]', true) ?: [];
-    } elseif ($paparan === 'mysql') {
-        $db = sambungDB();
-        $data = $db->query("SELECT * FROM cuti ORDER BY id DESC")->fetch_all(MYSQLI_ASSOC);
-    }
-} catch (Throwable $ex) {
-    $ralat_db = 'Gagal membaca data: ' . $ex->getMessage() . ' (pastikan MySQL dihidupkan di XAMPP).';
+if ($data['jabatan'] == '') {
+    $errors['jabatan'] = "Please fill in Jabatan.";
 }
+
+if ($data['tarikh_mula'] == '') {
+    $errors['tarikh_mula'] = "Please select Tarikh Mula Cuti.";
+}
+
+if ($data['tarikh_akhir'] == '') {
+    $errors['tarikh_akhir'] = "Please select Tarikh Akhir Cuti.";
+}
+
+if ($data['sebab'] == '') {
+    $errors['sebab'] = "Please enter Sebab Permohonan Cuti.";
+}
+
+// CHECK DATE
+if (
+    $data['tarikh_mula'] != '' &&
+    $data['tarikh_akhir'] != '' &&
+    $data['tarikh_akhir'] < $data['tarikh_mula']
+) {
+    $errors['tarikh_akhir'] =
+        "Tarikh akhir cannot be earlier than Tarikh mula.";
+}
+
+// DISPLAY ERROR MESSAGES
+if (!empty($errors)) {
+
+    $_SESSION['errors'] = $errors;
+    $_SESSION['old'] = $data;
+
+    $conn->close();
+
+    header("Location: index.php?view=session");
+    exit();
+}
+
+// SAVE INTO MYSQL
+$stmt = $conn->prepare(
+    "INSERT INTO permohonan_cuti
+    (nama, no_matrik, jabatan, tarikh_mula,
+     tarikh_akhir, sebab)
+    VALUES (?, ?, ?, ?, ?, ?)"
+);
+
+if (!$stmt) {
+    die("SQL Error: " . $conn->error);
+}
+
+$stmt->bind_param(
+    "ssssss",
+    $data['nama'],
+    $data['no_matrik'],
+    $data['jabatan'],
+    $data['tarikh_mula'],
+    $data['tarikh_akhir'],
+    $data['sebab']
+);
+
+// EXECUTE
+if ($stmt->execute()) {
+
+    // 1. SESSION
+    $_SESSION['permohonan'] = $data;
+
+    // 2. COOKIES (1 MINUTE)
+    setcookie(
+        "permohonan",
+        json_encode($data),
+        time() + 60,
+        "/"
+    );
+
+    // SUCCESS MESSAGE
+    $_SESSION['success'] =
+        "Permohonan cuti berjaya dihantar!";
+
+    $stmt->close();
+    $conn->close();
+
+    header("Location: index.php?view=session");
+    exit();
+
+} else {
+
+    echo "Error: " . $stmt->error;
+
+}
+
+$stmt->close();
+$conn->close();
+
+?>
