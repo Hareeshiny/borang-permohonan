@@ -5,13 +5,13 @@ session_start();
 // ERROR MESSAGE FUNCTION
 function showError($errors, $field) {
     if (isset($errors[$field])) {
-        echo '<div class="text-danger small mt-1"><i>'
+        echo '<div class="text-danger small mt-1">'
             . htmlspecialchars($errors[$field])
-            . '</i></div>';
+            . '</div>';
     }
 }
 
-// SAFE OUTPUT FUNCTION
+// SAFE OUTPUT
 function e($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 }
@@ -23,7 +23,7 @@ if ($conn->connect_error) {
     die("Connection failed: " . $conn->connect_error);
 }
 
-// SELECT STORAGE TYPE
+// SELECT STORAGE
 $view = $_GET['view'] ?? 'session';
 
 if (!in_array($view, ['session', 'cookies', 'mysql'])) {
@@ -44,24 +44,26 @@ if (isset($_COOKIE['permohonan'])) {
     }
 }
 
-// MYSQL DATA
-$mysqlData = [];
+// MYSQL: GET ALL RECORDS
+$mysqlRecords = [];
 
 $result = $conn->query(
-    "SELECT * FROM permohonan_cuti ORDER BY id DESC LIMIT 1"
+    "SELECT * FROM permohonan_cuti ORDER BY id DESC"
 );
 
-if ($result && $result->num_rows > 0) {
-    $mysqlData = $result->fetch_assoc();
+if ($result) {
+    while ($row = $result->fetch_assoc()) {
+        $mysqlRecords[] = $row;
+    }
 }
 
-// DISPLAY SELECTED DATA
+// SELECT DATA TO DISPLAY
 if ($view == 'session') {
     $displayData = $sessionData;
 } elseif ($view == 'cookies') {
     $displayData = $cookieData;
 } else {
-    $displayData = $mysqlData;
+    $displayData = [];
 }
 
 // GET ERRORS
@@ -73,7 +75,7 @@ unset($_SESSION['errors']);
 unset($_SESSION['old']);
 unset($_SESSION['success']);
 
-// PRESERVE OLD INPUT
+// PRESERVE INPUT AFTER ERROR
 if (!empty($old)) {
     $displayData = $old;
 }
@@ -85,15 +87,16 @@ $conn->close();
 <html lang="en">
 
 <head>
-    <meta charset="UTF-8">
 
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1">
+<meta charset="UTF-8">
 
-    <title>Borang Permohonan Cuti</title>
+<meta name="viewport"
+      content="width=device-width, initial-scale=1">
 
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-          rel="stylesheet">
+<title>Borang Permohonan Cuti</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet">
 
 </head>
 
@@ -101,36 +104,118 @@ $conn->close();
 
 <div class="container mt-5 mb-5">
 
-    <div class="card shadow p-4">
+<div class="card shadow p-4">
 
-        <!-- THREE BUTTONS -->
+    <!-- THREE BUTTONS -->
 
-        <div class="d-flex justify-content-end gap-2 mb-4">
+    <div class="d-flex justify-content-end gap-2 mb-4">
 
-            <a href="index.php?view=session"
-               class="btn btn-primary btn-sm">
-                Session
-            </a>
+        <a href="index.php?view=session"
+           class="btn btn-primary btn-sm">
+            Session
+        </a>
 
-            <a href="index.php?view=cookies"
-               class="btn btn-success btn-sm">
-                Cookies
-            </a>
+        <a href="index.php?view=cookies"
+           class="btn btn-success btn-sm">
+            Cookies
+        </a>
 
-            <a href="index.php?view=mysql"
-               class="btn btn-danger btn-sm">
-                MySQL
-            </a>
+        <a href="index.php?view=mysql"
+           class="btn btn-danger btn-sm">
+            MySQL
+        </a>
+
+    </div>
+
+    <?php if ($view == 'mysql'): ?>
+
+        <!-- MYSQL OUTPUT -->
+
+        <h2 class="text-primary mb-3">
+            Rekod Permohonan Cuti (MySQL)
+        </h2>
+
+        <div class="alert alert-info">
+            Semua rekod permohonan yang disimpan secara kekal dalam database.
+        </div>
+
+        <div class="table-responsive">
+
+            <table class="table table-bordered table-striped">
+
+                <thead class="table-dark">
+
+                    <tr>
+                        <th>ID</th>
+                        <th>Nama Pelajar</th>
+                        <th>No. Matrik</th>
+                        <th>Jabatan</th>
+                        <th>Tarikh Mula</th>
+                        <th>Tarikh Akhir</th>
+                        <th>Sebab Permohonan</th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                <?php if (count($mysqlRecords) > 0): ?>
+
+                    <?php foreach ($mysqlRecords as $row): ?>
+
+                        <tr>
+
+                            <td><?= e($row['id']) ?></td>
+
+                            <td><?= e($row['nama']) ?></td>
+
+                            <td><?= e($row['no_matrik']) ?></td>
+
+                            <td><?= e($row['jabatan']) ?></td>
+
+                            <td><?= e($row['tarikh_mula']) ?></td>
+
+                            <td><?= e($row['tarikh_akhir']) ?></td>
+
+                            <td><?= e($row['sebab']) ?></td>
+
+                        </tr>
+
+                    <?php endforeach; ?>
+
+                <?php else: ?>
+
+                    <tr>
+                        <td colspan="7" class="text-center">
+                            Tiada rekod permohonan.
+                        </td>
+                    </tr>
+
+                <?php endif; ?>
+
+                </tbody>
+
+            </table>
 
         </div>
 
-        <!-- TITLE -->
+        <p>
+            Jumlah rekod:
+            <strong><?= count($mysqlRecords) ?></strong>
+        </p>
+
+        <a href="index.php"
+           class="btn btn-primary">
+            Kembali ke Borang
+        </a>
+
+    <?php else: ?>
+
+        <!-- SESSION AND COOKIES FORM -->
 
         <h2 class="text-center mb-4">
-            Borang Permohonan
+            Borang Permohonan Cuti
         </h2>
-
-        <!-- SUCCESS MESSAGE -->
 
         <?php if ($success != ''): ?>
 
@@ -140,11 +225,11 @@ $conn->close();
 
         <?php endif; ?>
 
-        <!-- FORM -->
+        <form action="proses.php"
+              method="POST"
+              novalidate>
 
-        <form action="proses.php" method="POST" novalidate>
-
-            <!-- NAMA PELAJAR -->
+            <!-- NAMA -->
 
             <div class="mb-3">
 
@@ -195,7 +280,7 @@ $conn->close();
 
             </div>
 
-            <!-- TARIKH MULA CUTI -->
+            <!-- TARIKH MULA -->
 
             <div class="mb-3">
 
@@ -212,7 +297,7 @@ $conn->close();
 
             </div>
 
-            <!-- TARIKH AKHIR CUTI -->
+            <!-- TARIKH AKHIR -->
 
             <div class="mb-3">
 
@@ -229,7 +314,7 @@ $conn->close();
 
             </div>
 
-            <!-- SEBAB CUTI -->
+            <!-- SEBAB -->
 
             <div class="mb-3">
 
@@ -245,19 +330,18 @@ $conn->close();
 
             </div>
 
-            <!-- SUBMIT BUTTON -->
+            <!-- SUBMIT -->
 
             <button type="submit"
                     class="btn btn-primary w-100">
-
                 Hantar Permohonan
-
             </button>
 
         </form>
 
-    </div>
+    <?php endif; ?>
 
+</div>
 </div>
 
 </body>
