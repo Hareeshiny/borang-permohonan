@@ -28,10 +28,12 @@ $data = [
     "sebab" => ""
 ];
 
+// Paparan Session
 if ($view === "session" && isset($_SESSION["permohonan"])) {
     $data = array_merge($data, $_SESSION["permohonan"]);
 }
 
+// Paparan Cookies
 if ($view === "cookies" && isset($_COOKIE["permohonan"])) {
     $cookieData = json_decode($_COOKIE["permohonan"], true);
 
@@ -40,24 +42,36 @@ if ($view === "cookies" && isset($_COOKIE["permohonan"])) {
     }
 }
 
+// Paparan MySQL
 if ($view === "mysql") {
     $result = $conn->query(
         "SELECT * FROM permohonan_cuti ORDER BY id ASC LIMIT 1"
     );
 
-    if ($result && $result->num_rows > 0) {
+    if (!$result) {
+        die("Ralat MySQL: " . $conn->error);
+    }
+
+    if ($result->num_rows > 0) {
         $data = array_merge($data, $result->fetch_assoc());
     }
 }
 
+// Ambil mesej ralat dan data lama
 $errors = $_SESSION["errors"] ?? [];
 $old = $_SESSION["old"] ?? [];
 $success = $_SESSION["success"] ?? "";
 
-unset($_SESSION["errors"], $_SESSION["old"], $_SESSION["success"]);
+unset(
+    $_SESSION["errors"],
+    $_SESSION["old"],
+    $_SESSION["success"]
+);
 
 if (!empty($old)) {
     $data = array_merge($data, $old);
 }
+
 require 'borang.view.php';
 
+$conn->close();

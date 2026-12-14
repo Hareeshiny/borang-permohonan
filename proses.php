@@ -2,6 +2,7 @@
 <?php
 session_start();
 
+// Sambungan MySQL
 $conn = new mysqli("localhost", "root", "", "politeknik_cuti");
 $conn->set_charset("utf8mb4");
 
@@ -9,11 +10,13 @@ if ($conn->connect_error) {
     die("Sambungan MySQL gagal: " . $conn->connect_error);
 }
 
+// Pastikan borang dihantar menggunakan POST
 if ($_SERVER["REQUEST_METHOD"] !== "POST") {
     header("Location: index.php");
     exit();
 }
 
+// Ambil data daripada borang
 $data = [
     "nama" => trim($_POST["nama"] ?? ""),
     "no_matrik" => trim($_POST["no_matrik"] ?? ""),
@@ -23,15 +26,16 @@ $data = [
     "sebab" => trim($_POST["sebab"] ?? "")
 ];
 
+// Tentukan paparan
 $paparan = $_POST["paparan"] ?? "session";
 
 if (!in_array($paparan, ["session", "cookies", "mysql"], true)) {
     $paparan = "session";
 }
 
+// Validasi data
 $errors = [];
 
-// Semakan ruangan wajib
 if ($data["nama"] === "") {
     $errors["nama"] = "Sila isi nama penuh.";
 }
@@ -65,19 +69,22 @@ if (
     $errors["tarikh_akhir"] = "Tarikh akhir mestilah sama atau selepas tarikh mula.";
 }
 
-// Jika ada ralat, kembali ke borang
+// Jika terdapat ralat
 if (!empty($errors)) {
+
     $_SESSION["errors"] = $errors;
     $_SESSION["old"] = $data;
+
+    $conn->close();
 
     header("Location: index.php?view=" . urlencode($paparan));
     exit();
 }
 
-// Simpan ke Session
+// Simpan data ke Session
 $_SESSION["permohonan"] = $data;
 
-// Simpan ke Cookies selama 60 saat
+// Simpan data ke Cookies selama 60 saat
 setcookie(
     "permohonan",
     json_encode($data),
@@ -85,21 +92,30 @@ setcookie(
     "/"
 );
 
-// Semak sama ada rekod sudah wujud
+// Semak rekod sedia ada dalam MySQL
 $check = $conn->query(
     "SELECT id FROM permohonan_cuti ORDER BY id ASC LIMIT 1"
 );
 
-if ($check && $check->num_rows > 0) {
+// Pastikan query berjaya
+if (!$check) {
+    die("Ralat MySQL: " . $conn->error);
+}
 
-    // Rekod sudah wujud: UPDATE rekod yang sama
+// Jika rekod sudah wujud, UPDATE
+if ($check->num_rows > 0) {
+
     $row = $check->fetch_assoc();
     $id = (int)$row["id"];
 
     $stmt = $conn->prepare(
         "UPDATE permohonan_cuti
-         SET nama = ?, no_matrik = ?, jabatan = ?,
-             tarikh_mula = ?, tarikh_akhir = ?, sebab = ?
+         SET nama = ?,
+             no_matrik = ?,
+             jabatan = ?,
+             tarikh_mula = ?,
+             tarikh_akhir = ?,
+             sebab = ?
          WHERE id = ?"
     );
 
@@ -114,14 +130,17 @@ if ($check && $check->num_rows > 0) {
         $id
     );
 
-    $stmt->execute();
+    if (!$stmt->execute()) {
+        die("Ralat UPDATE: " . $stmt->error);
+    }
+
     $stmt->close();
 
     $_SESSION["success"] = "Data berjaya dikemaskini (UPDATE).";
 
 } else {
 
-    // Belum ada rekod: INSERT kali pertama
+    // Jika belum ada rekod, INSERT kali pertama
     $stmt = $conn->prepare(
         "INSERT INTO permohonan_cuti
          (nama, no_matrik, jabatan, tarikh_mula, tarikh_akhir, sebab)
@@ -138,13 +157,18 @@ if ($check && $check->num_rows > 0) {
         $data["sebab"]
     );
 
-    $stmt->execute();
+    if (!$stmt->execute()) {
+        die("Ralat INSERT: " . $stmt->error);
+    }
+
     $stmt->close();
 
     $_SESSION["success"] = "Data berjaya disimpan (INSERT).";
 }
 
+// Tutup sambungan
 $conn->close();
 
+// Kembali ke paparan asal
 header("Location: index.php?view=" . urlencode($paparan));
 exit();
